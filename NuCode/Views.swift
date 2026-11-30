@@ -3,26 +3,19 @@ import SwiftUI
 // MARK: - Bảng màu phong cách Claude (kem ấm + cam đất)
 
 extension Color {
-    static let claudeBG = Color(uiColor: UIColor { t in
-        t.userInterfaceStyle == .dark
-            ? UIColor(red: 0.149, green: 0.149, blue: 0.141, alpha: 1)   // #262624
-            : UIColor(red: 0.980, green: 0.976, blue: 0.961, alpha: 1)   // #FAF9F5
-    })
-    static let claudeSurface = Color(uiColor: UIColor { t in
-        t.userInterfaceStyle == .dark
-            ? UIColor(red: 0.188, green: 0.188, blue: 0.180, alpha: 1)   // #30302E
-            : UIColor(red: 0.941, green: 0.933, blue: 0.902, alpha: 1)   // #F0EEE6
-    })
-    static let claudeCodeBG = Color(uiColor: UIColor { t in
-        t.userInterfaceStyle == .dark
-            ? UIColor(red: 0.110, green: 0.106, blue: 0.102, alpha: 1)   // #1C1B1A
-            : UIColor(red: 0.937, green: 0.929, blue: 0.894, alpha: 1)   // #EFEDE4
-    })
-    static let claudeBorder = Color(uiColor: UIColor { t in
-        t.userInterfaceStyle == .dark
-            ? UIColor(red: 0.267, green: 0.267, blue: 0.247, alpha: 1)   // #44443F
-            : UIColor(red: 0.894, green: 0.886, blue: 0.851, alpha: 1)   // #E4E2D9
-    })
+    /// Màu tự đổi theo sáng/tối (phong cách Claude: kem ấm khi sáng, nâu xám khi tối).
+    private static func adaptive(light: (Double, Double, Double), dark: (Double, Double, Double)) -> Color {
+        let uiColor = UIColor(dynamicProvider: { traits in
+            let rgb = traits.userInterfaceStyle == .dark ? dark : light
+            return UIColor(red: CGFloat(rgb.0), green: CGFloat(rgb.1), blue: CGFloat(rgb.2), alpha: 1)
+        })
+        return Color(uiColor: uiColor)
+    }
+
+    static let claudeBG = adaptive(light: (0.980, 0.976, 0.961), dark: (0.149, 0.149, 0.141))       // #FAF9F5 / #262624
+    static let claudeSurface = adaptive(light: (0.941, 0.933, 0.902), dark: (0.188, 0.188, 0.180))  // #F0EEE6 / #30302E
+    static let claudeCodeBG = adaptive(light: (0.937, 0.929, 0.894), dark: (0.110, 0.106, 0.102))   // #EFEDE4 / #1C1B1A
+    static let claudeBorder = adaptive(light: (0.894, 0.886, 0.851), dark: (0.267, 0.267, 0.247))   // #E4E2D9 / #44443F
     static let claudeAccent = Color(red: 0.851, green: 0.467, blue: 0.341) // #D97757
 }
 
