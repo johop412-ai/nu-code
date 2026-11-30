@@ -21,6 +21,16 @@ enum AIProvider: String, CaseIterable, Identifiable, Codable {
         }
     }
 
+    var shortName: String {
+        switch self {
+        case .gemini: return "Gemini"
+        case .openai: return "OpenAI"
+        case .anthropic: return "Claude"
+        case .openrouter: return "OpenRouter"
+        case .custom: return "Tùy chỉnh"
+        }
+    }
+
     var defaultModel: String {
         switch self {
         case .gemini: return "gemini-2.5-flash"
