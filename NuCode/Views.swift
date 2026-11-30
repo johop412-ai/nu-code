@@ -45,7 +45,7 @@ struct ContentView: View {
             SettingsView()
                 .tabItem { Label("Cài đặt", systemImage: "key.fill") }
         }
-        .tint(.claudeAccent)
+        .tint(Color.claudeAccent)
     }
 }
 
@@ -100,7 +100,7 @@ struct ConversationListView: View {
                         path.append(conversation.id)
                     } label: {
                         Image(systemName: "plus.circle.fill")
-                            .font(.title3).foregroundStyle(.claudeAccent)
+                            .font(.title3).foregroundStyle(Color.claudeAccent)
                     }
                 }
             }
@@ -117,7 +117,7 @@ struct ChatView: View {
     let conversationID: UUID
     @EnvironmentObject private var store: ChatStore
     @State private var input = ""
-    @State private var showModelAlert = false
+    @State private var showModelEditor = false
     @State private var modelDraft = ""
 
     private var conversation: Conversation? {
@@ -127,44 +127,44 @@ struct ChatView: View {
     var body: some View {
         VStack(spacing: 0) {
             if let conversation {
-                ScrollViewReader { proxy in
-                    ScrollView {
-                        LazyVStack(alignment: .leading, spacing: 18) {
-                            ForEach(conversation.messages) { message in
-                                MessageBubbleView(message: message).id(message.id)
-                            }
-                            if store.isSending {
-                                HStack(spacing: 8) {
-                                    AsteriskMark(size: 16)
-                                    Text("Đang suy nghĩ...").font(.subheadline).foregroundStyle(.secondary)
+                if conversation.messages.isEmpty {
+                    VStack(spacing: 14) {
+                        Spacer()
+                        AsteriskMark(size: 52)
+                        Text("Hỏi mình bất cứ điều gì về code")
+                            .font(.system(size: 22, weight: .medium, design: .serif))
+                            .multilineTextAlignment(.center)
+                        Text("Viết code mới, sửa lỗi, giải thích code, chuyển đổi ngôn ngữ...")
+                            .font(.subheadline).foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center).padding(.horizontal, 40)
+                        Spacer()
+                    }
+                    .frame(maxWidth: .infinity)
+                } else {
+                    ScrollViewReader { proxy in
+                        ScrollView {
+                            LazyVStack(alignment: .leading, spacing: 18) {
+                                ForEach(conversation.messages) { message in
+                                    MessageBubbleView(message: message).id(message.id)
+                                }
+                                if store.isSending {
+                                    HStack(spacing: 8) {
+                                        AsteriskMark(size: 16)
+                                        Text("Đang suy nghĩ...").font(.subheadline).foregroundStyle(.secondary)
+                                    }
                                 }
                             }
+                            .padding(16)
                         }
-                        .padding(16)
-                    }
-                    .onChange(of: conversation.messages.count) {
-                        if let last = conversation.messages.last {
-                            withAnimation { proxy.scrollTo(last.id, anchor: .bottom) }
+                        .onChange(of: conversation.messages.count) {
+                            if let last = conversation.messages.last {
+                                withAnimation { proxy.scrollTo(last.id, anchor: .bottom) }
+                            }
                         }
                     }
                 }
 
-                Divider()
-
-                HStack(alignment: .bottom, spacing: 8) {
-                    TextField("Hỏi về code, dán lỗi vào đây...", text: $input, axis: .vertical)
-                        .lineLimit(1...6)
-                    Button {
-                        let text = input
-                        input = ""
-                        Task { await store.send(text: text, conversationID: conversationID) }
-                    } label: {
-                        Image(systemName: "arrow.up.circle.fill")
-                            .font(.title2).foregroundStyle(.claudeAccent)
-                    }
-                    .disabled(input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || store.isSending)
-                }
-                .padding(10)
+                composer(conversation)
             } else {
                 Text("Cuộc trò chuyện đã bị xoá").foregroundStyle(.secondary)
             }
@@ -172,20 +172,36 @@ struct ChatView: View {
         .background(Color.claudeBG)
         .navigationTitle(conversation?.title ?? "Chat")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) {
+        .sheet(isPresented: $showModelEditor) {
+            if let conversation {
+                ModelEditorSheet(currentModel: conversation.model) { newModel in
+                    var updated = conversation
+                    updated.model = newModel
+                    store.update(updated)
+                }
+                .presentationDetents([.height(280)])
+            }
+        }
+    }
+
+    /// Ô nhập kiểu Claude: thẻ bo tròn, trong có ô chữ + hàng dưới gồm nút chọn model và nút gửi cam.
+    private func composer(_ conversation: Conversation) -> some View {
+        VStack(spacing: 6) {
+            TextField("Hỏi về code, dán lỗi vào đây...", text: $input, axis: .vertical)
+                .lineLimit(1...6)
+                .padding(.horizontal, 6).padding(.top, 4)
+
+            HStack {
                 Menu {
                     Section("Nhà cung cấp") {
                         ForEach(AIProvider.allCases) { provider in
                             Button {
-                                if let current = conversation {
-                                    var updated = current
-                                    updated.provider = provider
-                                    updated.model = AppSettings.model(for: provider)
-                                    store.update(updated)
-                                }
+                                var updated = conversation
+                                updated.provider = provider
+                                updated.model = AppSettings.model(for: provider)
+                                store.update(updated)
                             } label: {
-                                if provider == conversation?.provider {
+                                if provider == conversation.provider {
                                     Label(provider.displayName, systemImage: "checkmark")
                                 } else {
                                     Text(provider.displayName)
@@ -195,33 +211,87 @@ struct ChatView: View {
                     }
                     Section {
                         Button {
-                            modelDraft = conversation?.model ?? ""
-                            showModelAlert = true
+                            modelDraft = conversation.model
+                            showModelEditor = true
                         } label: {
                             Label("Đổi model...", systemImage: "cpu")
                         }
                     }
                 } label: {
-                    Image(systemName: "slider.horizontal.3")
+                    HStack(spacing: 5) {
+                        Text("\(conversation.provider.shortName) • \(conversation.model)")
+                            .font(.caption).lineLimit(1)
+                        Image(systemName: "chevron.down").font(.caption2)
+                    }
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 10).padding(.vertical, 6)
+                    .background(Color.claudeSurface, in: Capsule())
                 }
+
+                Spacer()
+
+                Button {
+                    let text = input
+                    input = ""
+                    Task { await store.send(text: text, conversationID: conversationID) }
+                } label: {
+                    Image(systemName: "arrow.up")
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundStyle(.white)
+                        .frame(width: 32, height: 32)
+                        .background(canSend ? Color.claudeAccent : Color.claudeBorder, in: Circle())
+                }
+                .disabled(!canSend)
             }
         }
-        .alert("Đổi model", isPresented: $showModelAlert) {
-            TextField("Tên model", text: $modelDraft)
-                .textInputAutocapitalization(.never).autocorrectionDisabled()
-            Button("Huỷ", role: .cancel) {}
-            Button("Lưu") {
-                if let current = conversation {
-                    let trimmed = modelDraft.trimmingCharacters(in: .whitespacesAndNewlines)
-                    if !trimmed.isEmpty {
-                        var updated = current
-                        updated.model = trimmed
-                        store.update(updated)
+        .padding(10)
+        .background(Color.claudeSurface.opacity(0.55), in: RoundedRectangle(cornerRadius: 22))
+        .overlay(RoundedRectangle(cornerRadius: 22).stroke(Color.claudeBorder, lineWidth: 1))
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+    }
+
+    private var canSend: Bool {
+        !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !store.isSending
+    }
+}
+
+/// Sheet đổi model (thay alert cũ cho dễ bấm).
+private struct ModelEditorSheet: View {
+    let currentModel: String
+    let onSave: (String) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var draft = ""
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("Tên model", text: $draft)
+                        .textInputAutocapitalization(.never).autocorrectionDisabled()
+                } header: {
+                    Text("Model")
+                } footer: {
+                    Text("Nhập đúng tên model của nhà cung cấp. Ví dụ: gemini-2.5-flash, gpt-4o, claude-sonnet-4-5, glm-4.7-flash, deepseek-chat...")
+                }
+            }
+            .scrollContentBackground(.hidden)
+            .background(Color.claudeBG)
+            .navigationTitle("Đổi model")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Huỷ") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Lưu") {
+                        let trimmed = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+                        if !trimmed.isEmpty { onSave(trimmed) }
+                        dismiss()
                     }
                 }
             }
-        } message: {
-            Text("Nhập đúng tên model của nhà cung cấp. Ví dụ: gemini-2.5-flash, glm-4.7-flash, deepseek-chat...")
+            .onAppear { draft = currentModel }
         }
     }
 }
@@ -282,11 +352,11 @@ struct CodeBlockView: View {
                     Label(copied ? "Đã copy" : "Copy", systemImage: copied ? "checkmark" : "doc.on.doc")
                         .font(.caption)
                 }
-                .foregroundStyle(.claudeAccent)
+                .foregroundStyle(Color.claudeAccent)
                 ShareLink(item: code) {
                     Image(systemName: "square.and.arrow.up").font(.caption)
                 }
-                .foregroundStyle(.claudeAccent)
+                .foregroundStyle(Color.claudeAccent)
             }
             .padding(.horizontal, 10).padding(.vertical, 6)
 
@@ -361,7 +431,7 @@ private struct ProviderSettingsSection: View {
                 }
             }
         } header: {
-            Text(provider.displayName).foregroundStyle(.claudeAccent).font(.headline)
+            Text(provider.displayName).foregroundStyle(Color.claudeAccent).font(.headline)
         } footer: {
             Text(provider.keyHint)
         }
